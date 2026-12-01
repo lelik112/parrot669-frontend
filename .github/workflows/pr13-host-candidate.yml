@@ -1,0 +1,65 @@
+name: PR13 Host three candidate captures
+on:
+  push:
+    branches: [diagnostic/pr13-host-4747a2ce-once]
+    paths: ['.github/workflows/pr13-host-candidate.yml', '.github/diagnostics/pr13/capture.sh']
+permissions:
+  contents: read
+concurrency:
+  group: pr13-host-4747a2ce-once
+  cancel-in-progress: false
+jobs:
+  capture:
+    if: github.run_attempt == 1 && github.event.before == '4747a2cec76607d29612933ced8e3c77432d9bee' && github.event.created == false && github.event.forced == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact parent and only two diagnostic files
+        run: |
+          test "$(git rev-parse HEAD^)" = 4747a2cec76607d29612933ced8e3c77432d9bee
+          diff -u <(printf '%s\n' .github/diagnostics/pr13/capture.sh .github/workflows/pr13-host-candidate.yml) <(git diff --name-only HEAD^ HEAD)
+          echo '9c06ee2113242fa3d494739579d48c7d8c908e57f1056a58d14b440b69d02789  .github/diagnostics/pr13/capture.sh' | sha256sum -c
+          cp .github/diagnostics/pr13/capture.sh "$RUNNER_TEMP/capture.sh"
+          git checkout --detach HEAD^
+          test -z "$(git status --porcelain)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx --no-install playwright install --with-deps chromium webkit
+      - run: bash "$RUNNER_TEMP/capture.sh"
+      - name: Check artifact scope
+        id: guard
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import os,pathlib
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])
+          roots=list(p.glob('pr13-capture.*'))
+          assert len(roots)<=1
+          if not roots: raise SystemExit(0)
+          root=roots[0]
+          names={'manifest.txt','list.json','result.json','junit.xml'}
+          names.update(f'candidates/{profile}/host-s4-1280-en.png' for profile in ('chromium-desktop','webkit-desktop','mobile-emulation'))
+          files=[x for x in root.rglob('*') if x.is_file() and 'playwright-output' not in x.relative_to(root).parts]
+          assert all(str(x.relative_to(root)) in names and not x.is_symlink() for x in files)
+          assert sum(x.stat().st_size for x in files)<=8*1024*1024
+          if not files: raise SystemExit(0)
+          out=p/'pr13-host-evidence'
+          for x in files:
+              to=out/x.relative_to(root)
+              to.parent.mkdir(parents=True,exist_ok=True)
+              to.write_bytes(x.read_bytes())
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f: f.write('upload=true\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.guard.outputs.upload == 'true'
+        with:
+          name: pr13-host-1280-en-candidates
+          path: ${{ runner.temp }}/pr13-host-evidence
+          retention-days: 1
+          if-no-files-found: error
