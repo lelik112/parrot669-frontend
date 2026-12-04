@@ -18,7 +18,7 @@ async function setup({verifiedCalendar = false, address = false} = {}) {
   const dom = new JSDOM(html, {url:'https://offline.test/host.html', runScripts:'outside-only', pretendToBeVisual:true});
   const w = dom.window, calls = [], routes = new Map();
   let properties = [property('property-a', 'A'), property('property-b', 'B')];
-  const calendarId='11111111-1111-4111-8111-111111111111';
+  const calendarId='9007199254740993';
   if(verifiedCalendar){
     properties[0].listings=[{id:'listing-a',url:'https://www.airbnb.com/rooms/123'}];
     routes.set('/properties/property-a/calendars',()=>({calendars:[{id:calendarId,provider:'Airbnb',mode:'Active',enabled:true,revision:1,status:'Connected'}]}));
@@ -491,7 +491,7 @@ test('workspace switching keeps all dirty field nodes and does not ask to discar
 
 test('calendar snapshot502 retains known command data without fabricating a new revision', async t => {
   const h = await setup(); t.after(h.close);
-  const id = '11111111-1111-4111-8111-111111111111';
+  const id = '9007199254740993';
   const calendar = {id, provider:'Airbnb', enabled:true, mode:'Active', revision:3, status:'Connected'};
   h.routes.set('/properties/property-a/calendars', () => ({calendars:[calendar]}));
   await h.w.hostTest.syncDashboard();
@@ -558,7 +558,7 @@ test('listing removed during a visibility write ignores its late response and up
 
 test('F1: Disable and Enable retain the real verification island, controller and dates with usable Start',async t=>{
   const h=await setup({verifiedCalendar:true});t.after(h.close);
-  const id='11111111-1111-4111-8111-111111111111';
+  const id='9007199254740993';
   const controller=h.w.hostTest.getVerification(id),panel=controller.node;
   const inputs=[...panel.querySelectorAll('input')],start=panel.querySelector('button');
   let enabled=true,revision=1,disposed=0;
@@ -591,7 +591,7 @@ test('F1: Disable and Enable retain the real verification island, controller and
 
 test('F2: calendar replacement binds current actions to B revisions and rejects detached A and B controls',async t=>{
   const h=await setup({verifiedCalendar:true});t.after(h.close);
-  const a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222';
+  const a='9007199254740993',b='9007199254740994';
   const oldActions=[...h.w.document.querySelectorAll('.host-calendar-actions button')];
   let enabled=true,revision=2,removed=false;
   h.routes.set('/properties/property-a/calendars',()=>({calendars:removed?[]:[{id:b,provider:'Airbnb',mode:enabled?'Active':'Disabled',enabled,revision,status:'Connected'}]}));
