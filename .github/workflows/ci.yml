@@ -166,25 +166,28 @@ jobs:
             done
           done
           npm run test:e2e -- "$spec" --grep "$needle" --workers=1 --retries=0 --reporter=list --trace off --update-snapshots=changed
-      - name: Verify the 17 retained reference hashes without accepting the unstable frame
+      - name: Verify only this profile’s retained reference hashes
         run: |
           set -euo pipefail
           manifest="$GITHUB_WORKSPACE/candidate/.github/ci/pr13/pr12-host-reference.SHA256SUMS"
           cd producer/tests/e2e/host-period-editor.spec.cjs-snapshots
           test "$(find . -maxdepth 1 -type f -name '*.png' | wc -l)" = 18
           test "$(find . -mindepth 1 -maxdepth 1 | wc -l)" = 18
+          case "$PROJECT" in
+            chromium-desktop) expected=5 ;;
+            webkit-desktop|mobile-emulation) expected=6 ;;
+            *) exit 1 ;;
+          esac
           excluded=host-s4-320-en-chromium-desktop-linux.png
           retained="$RUNNER_TEMP/pr13-retained.SHA256SUMS"
-          awk -v file="$excluded" '
-            NF != 2 { exit 1 }
-            { name=$2; sub(/^\*?\.\//,"",name) }
-            name == file { omitted++; next }
-            { print; kept++ }
-            END { if (omitted != 1 || kept != 17) exit 1 }
+          awk -v profile="$PROJECT" -v file="$excluded" -v expected="$expected" '
+            NF != 2 { bad=1; next }
+            $2 == file { next }
+            $2 ~ ("^host-s4-(320|390|1280)-(en|ru)-" profile "-linux\\.png$") { print; kept++ }
+            END { if (bad || kept != expected) exit 1 }
           ' "$manifest" > "$retained"
           sha256sum --strict -c "$retained"
-          rm -- "$excluded"
-          printf '%s\n' '17/17 retained reference hashes verified; Host 320/en Chromium is unqualified.'
+          printf '%s: %s retained reference hashes verified; Host 320/en Chromium is unqualified.\n' "$PROJECT" "$expected"
       - name: Run all 141 cases with one explicit visual exception for Chromium
         working-directory: candidate
         env:
@@ -196,7 +199,17 @@ jobs:
           scratch="$(mktemp -d "$RUNNER_TEMP/pr13.XXXXXX")"
           trap 'rm -rf -- "$scratch"' EXIT
           test ! -e "$snap"
-          cp -R "$GITHUB_WORKSPACE/producer/$snap" "$snap"
+          case "$PROJECT" in
+            chromium-desktop) expected=5 ;;
+            webkit-desktop|mobile-emulation) expected=6 ;;
+            *) exit 1 ;;
+          esac
+          mkdir "$snap"
+          while read -r hash file; do
+            [[ "$hash" =~ ^[0-9a-f]{64}$ ]]
+            [[ "$file" =~ ^host-s4-(320|390|1280)-(en|ru)-${PROJECT}-linux\.png$ ]]
+            cp -- "$GITHUB_WORKSPACE/producer/$snap/$file" "$snap/$file"
+          done < "$RUNNER_TEMP/pr13-retained.SHA256SUMS"
           spec=tests/e2e/host-period-editor.spec.cjs
           verified_spec="$(git show :"$spec" | sha256sum)"
           if [[ "$PROJECT" == chromium-desktop ]]; then
@@ -226,8 +239,8 @@ jobs:
           verify() {
             (
               cd "$snap"
-              test "$(find . -mindepth 1 -maxdepth 1 | wc -l)" = 17
-              test "$(find . -maxdepth 1 -type f -name '*.png' | wc -l)" = 17
+              test "$(find . -mindepth 1 -maxdepth 1 | wc -l)" = "$expected"
+              test "$(find . -maxdepth 1 -type f -name '*.png' | wc -l)" = "$expected"
               sha256sum --strict -c "$RUNNER_TEMP/pr13-retained.SHA256SUMS"
             )
           }
