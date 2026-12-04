@@ -57,6 +57,10 @@ const configuredHosts = (value) =>
       : [],
   );
 
+const resourceId = value => typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value)
+  && (value.length < 19 || value <= "9223372036854775807");
+const resourceRoute = (path, pattern) => resourceId(path.match(pattern)?.[1]);
+
 const proxyBackend = async (request, targetPath, qaSecret, apiOrigin) => {
   const sourceUrl = new URL(request.url);
   const upstream = new URL(targetPath, apiOrigin);
@@ -292,9 +296,9 @@ export default {
         (path === "/unread" && request.method === "GET") ||
         (path === "/conversations" && ["GET", "POST"].includes(request.method)) ||
         (new RegExp(`^/conversations/for-property/${id}$`, "i").test(path) && request.method === "GET") ||
-        (new RegExp(`^/conversations/${id}$`, "i").test(path) && request.method === "GET") ||
-        (new RegExp(`^/conversations/${id}/messages$`, "i").test(path) && ["GET", "POST"].includes(request.method)) ||
-        (new RegExp(`^/conversations/${id}/(read|block)$`, "i").test(path) && request.method === "PUT");
+        (resourceRoute(path, /^\/conversations\/([^/]+)$/) && request.method === "GET") ||
+        (resourceRoute(path, /^\/conversations\/([^/]+)\/messages$/) && ["GET", "POST"].includes(request.method)) ||
+        (resourceRoute(path, /^\/conversations\/([^/]+)\/(read|block)$/) && request.method === "PUT");
       if (!allowed) return json({ error: "Not found" }, 404);
       if (request.method !== "GET") {
         const origin = request.headers.get("Origin");
@@ -379,18 +383,18 @@ export default {
         (path === "/geocode/houses/confirm" && request.method === "POST") ||
         (path === "/properties" && request.method === "POST") ||
         (/^\/properties\/[0-9a-f-]+$/i.test(path) && ["PATCH", "DELETE"].includes(request.method)) ||
-        (/^\/listings\/[0-9a-f-]+$/i.test(path) && ["PUT", "DELETE"].includes(request.method)) ||
+        (resourceRoute(path, /^\/listings\/([^/]+)$/) && ["PUT", "DELETE"].includes(request.method)) ||
         (/^\/properties\/[0-9a-f-]+\/availability$/i.test(path) && ["GET", "POST"].includes(request.method)) ||
-        (/^\/availability\/[0-9a-f-]+$/i.test(path) && ["PUT", "DELETE"].includes(request.method)) ||
+        (resourceRoute(path, /^\/availability\/([^/]+)$/) && ["PUT", "DELETE"].includes(request.method)) ||
         (/^\/properties\/[0-9a-f-]+\/unavailability$/i.test(path) && ["GET", "POST"].includes(request.method)) ||
-        (/^\/unavailability\/[0-9a-f-]+$/i.test(path) && ["PUT", "DELETE"].includes(request.method)) ||
+        (resourceRoute(path, /^\/unavailability\/([^/]+)$/) && ["PUT", "DELETE"].includes(request.method)) ||
         (/^\/properties\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/public-links$/i.test(path) && ["POST", "PUT"].includes(request.method)) ||
         (/^\/properties\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/calendars$/i.test(path) && request.method === "GET") ||
-        (/^\/calendars\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/activate$/i.test(path) && request.method === "POST") ||
-        (/^\/calendars\/[0-9a-f-]+\/sync$/i.test(path) && request.method === "POST") ||
-        (/^\/calendars\/[0-9a-f-]+\/verification$/i.test(path) && request.method === "GET") ||
-        (/^\/calendars\/[0-9a-f-]+\/verification\/(start|check|cancel)$/i.test(path) && request.method === "POST") ||
-        (/^\/calendars\/[0-9a-f-]+$/i.test(path) && ["PUT", "DELETE"].includes(request.method));
+        (resourceRoute(path, /^\/calendars\/([^/]+)\/activate$/) && request.method === "POST") ||
+        (resourceRoute(path, /^\/calendars\/([^/]+)\/sync$/) && request.method === "POST") ||
+        (resourceRoute(path, /^\/calendars\/([^/]+)\/verification$/) && request.method === "GET") ||
+        (resourceRoute(path, /^\/calendars\/([^/]+)\/verification\/(start|check|cancel)$/) && request.method === "POST") ||
+        (resourceRoute(path, /^\/calendars\/([^/]+)$/) && ["PUT", "DELETE"].includes(request.method));
 
       if (!allowed) {
         return json({ error: "Not found" }, 404);

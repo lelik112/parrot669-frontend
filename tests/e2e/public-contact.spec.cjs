@@ -140,9 +140,9 @@ test('PM-024: contact stays available with no external link, verified link and p
   const items = [
     {...base,propertyId:'11111111-1111-4111-8111-111111111111',propertyTitle:'No external link',links:[]},
     {...base,propertyId:'22222222-2222-4222-8222-222222222222',propertyTitle:'Verified listing',
-      links:[{externalId:'123456',url:'https://www.airbnb.com/rooms/123456',calendarControlStatus:'verified'}]},
+      links:[{provider:'Airbnb',url:'https://www.airbnb.com/rooms/123456',calendarControlStatus:'verified'}]},
     {...base,propertyId:'33333333-3333-4333-8333-333333333333',propertyTitle:'Pending verification',
-      links:[{externalId:'234567',url:'https://www.airbnb.com/rooms/234567',calendarControlStatus:'pending'}]}
+      links:[{provider:'Airbnb',url:'https://www.airbnb.com/rooms/234567',calendarControlStatus:'pending'}]}
   ];
   const fixture = await installPublicFixture(page,{items});
   await page.goto('/search.html');

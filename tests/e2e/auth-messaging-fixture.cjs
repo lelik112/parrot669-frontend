@@ -1,6 +1,6 @@
 const ids = Object.freeze({
   property: '11111111-1111-4111-8111-111111111111',
-  conversation: '33333333-3333-4333-8333-333333333333',
+  conversation: '9007199254740993',
   accountA: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   accountB: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   profileA: 'P669-AAAA-AAAA-AAAA-AAAA',
@@ -35,7 +35,7 @@ function createAuthMessagingFixture({acknowledge=value=>value, completeParticipa
     const previous=messages.find(item=>item.senderProfileId===user.parrotId&&item.clientMessageId===input.clientMessageId);
     if(previous)return previous.body===input.body&&previous.from===(input.from??null)&&previous.to===(input.to??null)?previous:null;
     const sequence=messages.length+1;
-    const value={id:`77777777-7777-4777-8777-${String(sequence).padStart(12,'0')}`,sequence,
+    const value={id:String(9007199254740991n+BigInt(sequence)),sequence,
       senderProfileId:user.parrotId,clientMessageId:input.clientMessageId,body:input.body,
       from:input.from??null,to:input.to??null,createdAt};
     messages.push(value);return value;
@@ -83,7 +83,9 @@ function createAuthMessagingFixture({acknowledge=value=>value, completeParticipa
       const key = actorKey(user);
       calls.push({session: sessionName, method, path});
 
-      const json = (status, value) => route.fulfill({status, json: value});
+      const json = (status, value) => typeof value==='string'
+        ? route.fulfill({status,contentType:'application/json',body:value})
+        : route.fulfill({status,json:value});
       const noContent = () => route.fulfill({status: 204, body: ''});
       const unauthorized = () => json(401, {error: 'unauthorized'});
       const body = () => {

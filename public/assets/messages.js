@@ -7,14 +7,16 @@
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
   const isUuid = value => typeof value === "string" && uuid.test(value);
+  const isMessagingId = value => typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value)
+    && (value.length < 19 || value <= "9223372036854775807");
   const isParrotId = window.ParrotCore.isParrotId;
   const sameUuid = (a,b) => isUuid(a) && isUuid(b) && a.toLowerCase() === b.toLowerCase();
   // Validate the producer ACK and this pending attempt before deleting any draft.
   function sendAcknowledged(value, attempt, senderProfileId) {
     const firstSend = attempt.endpoint === "/conversations";
-    if (!record(value) || firstSend && !isUuid(value.conversationId)) return false;
+    if (!record(value) || firstSend && !isMessagingId(value.conversationId)) return false;
     const item = firstSend ? value.message : value, payload = attempt.payload;
-    return record(item) && isUuid(item.id)
+    return record(item) && isMessagingId(item.id)
       && Number.isInteger(item.sequence) && item.sequence > 0 && item.sequence <= 2147483647
       && isParrotId(item.senderProfileId) && item.senderProfileId === senderProfileId
       && sameUuid(item.clientMessageId, payload.clientMessageId)
@@ -84,7 +86,7 @@
     if (!isUuid(attempt?.payload?.clientMessageId)) return false;
     return attempt.endpoint === "/conversations"
       ? isUuid(active?.propertyId) && attempt.payload.propertyId === active.propertyId
-      : isUuid(active?.id) && attempt.endpoint === `/conversations/${active.id}/messages`;
+      : isMessagingId(active?.id) && attempt.endpoint === `/conversations/${active.id}/messages`;
   }
   function participantRole(profileId) {
     const facts = participantFacts();
@@ -216,7 +218,7 @@
     $("msg-own-profile").hidden = !actor?.accountId || !active?.id || facts?.ownRole !== "host";
     const propertyLink = $("msg-open-property");
     const ownProperty = facts?.ownRole === "host" &&
-      uuid.test(active?.propertyId || "") && uuid.test(active?.id || "");
+      uuid.test(active?.propertyId || "") && isMessagingId(active?.id);
     propertyLink.hidden = !ownProperty;
     if (ownProperty) propertyLink.href = `/host.html?property=${active.propertyId}&conversation=${active.id}`;
     else propertyLink.removeAttribute("href");
@@ -269,7 +271,7 @@
       const page = await M.api(`/conversations?limit=20${cursor}`);
       if (version !== accountVersion || request !== inboxVersion) return;
       const merged = new Map(inbox.map(item => [item.id,item]));
-      page.items.forEach(item => merged.set(item.id,item));
+      page.items.forEach(item => { if (isMessagingId(item?.id)) merged.set(item.id,item); });
       inbox = [...merged.values()].sort((a,b) => Date.parse(b.updatedAt)-Date.parse(a.updatedAt) || b.id.localeCompare(a.id));
       if (more || inbox.length <= 20) nextCursor = page.nextCursor;
       inboxBusy = false; renderInbox();
@@ -342,6 +344,7 @@
     let after = older ? Math.max(0,Math.min(...messages.keys()) - 51) : initial ? Math.max(0,active.lastSequence-50) : fetchedThrough;
     const page = await M.api(`/conversations/${id}/messages?afterSequence=${after}&limit=${older ? 50 : 100}`);
     if (version !== threadVersion) return;
+    if (!page.items.every(item => isMessagingId(item?.id))) throw new Error(t("errorMissing"));
     let changed = false;
     for (const item of page.items) { if (!messages.has(item.sequence)) changed = true; messages.set(item.sequence,item); }
     if (!older && page.items.length) fetchedThrough = Math.max(fetchedThrough,page.items.at(-1).sequence);
@@ -367,12 +370,13 @@
     return threadVersion;
   }
   async function openConversation(id, dates = {}, known = null, updateHistory = true) {
-    if (!uuid.test(id)) return status(t("errorMissing"),true);
+    if (!isMessagingId(id)) return status(t("errorMissing"),true);
     selectedConversationId = id;
     const version = prepareThread();
     try {
       const detail = known || await M.api(`/conversations/${id}`);
       if (version !== threadVersion) return;
+      if (detail?.id !== id) throw new Error(t("errorMissing"));
       active = detail; readThrough = detail.readThroughSequence;
       if(updateHistory) setUrl(id);
       restoreDraft(dates); renderContext(); renderInbox(); status();
@@ -388,6 +392,7 @@
       const [options, existing] = await Promise.all([M.api(`/contact-options/${propertyId}`), M.api(`/conversations/for-property/${propertyId}`)]);
       if (version !== threadVersion) return;
       if (existing) {
+        if (!isMessagingId(existing.id)) throw new Error(t("errorMissing"));
         // Move a pending first send to its server-created conversation without changing its idempotency key.
         try {
           const oldKey = `parrot669-draft:${actor.accountId}:property:${propertyId}`;
@@ -465,7 +470,7 @@
     if (!user) { if (guestEnquiry) void openGuestEnquiry(propertyId,queryDates()); return; }
     status(); $("msg-session-retry").hidden = true;
     void loadInbox();
-    if (uuid.test(query.get("conversation") || "")) void openConversation(query.get("conversation"));
+    if (isMessagingId(query.get("conversation"))) void openConversation(query.get("conversation"));
     else if (uuid.test(query.get("property") || "")) void openEnquiry(query.get("property"),queryDates());
   }
   async function boot() {
@@ -624,7 +629,7 @@
   window.addEventListener("popstate", () => {
     saveDraft();
     const query=new URLSearchParams(window.location.search),id=query.get("conversation"),property=query.get("property");
-    if(actor && uuid.test(id || "")) void openConversation(id,{},null,false);
+    if(actor && isMessagingId(id)) void openConversation(id,{},null,false);
     else if(uuid.test(property || "")) {
       if(actor) void openEnquiry(property,queryDates(),false);
       else void openGuestEnquiry(property,queryDates());

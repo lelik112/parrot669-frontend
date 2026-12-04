@@ -1,12 +1,14 @@
 import {profileCopy} from "./profile-copy.js";
 
 // Retained conversation-return contract, formerly consumed by the Host editor.
-// Profile/account identifiers remain opaque; only the existing conversation URL grammar is checked.
+// Profile/account identifiers remain opaque; check the stored conversation ID before linking.
+const isConversationId = value => typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value)
+  && (value.length < 19 || value <= "9223372036854775807");
 export function profileReturnContext({accountId,search,hash,storage,now=Date.now()}){
   if(!accountId||new URLSearchParams(search).get("fromMessages")!=="1"||hash!=="#host-profile")return null;
   try{
     const saved=JSON.parse(storage.getItem("parrot669-profile-return")||"null");
-    return saved?.accountId===accountId&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(saved.conversationId||"")
+    return saved?.accountId===accountId&&isConversationId(saved.conversationId)
       &&saved.savedAt>now-86400000?saved:null;
   }catch{return null;}
 }

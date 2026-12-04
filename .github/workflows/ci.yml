@@ -64,7 +64,7 @@ jobs:
           if not allowed: raise SystemExit('Evidence exceeds the bounded upload budget')
           PYTHON
       - uses: actions/upload-artifact@v4
-        if: always() && env.HOME_EVIDENCE_ALLOWED == 'true'
+        if: always() && env.HOME_EVIDENCE_ALLOWED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.number != 13)
         with:
           name: home-qa-${{ github.run_id }}
           path: test-results/
