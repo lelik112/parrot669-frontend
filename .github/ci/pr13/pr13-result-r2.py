@@ -1,4 +1,4 @@
-import argparse, collections, hashlib, json, pathlib, re
+import argparse, collections, hashlib, json, os, pathlib, re
 MAX_LIST=32*1024*1024
 MAX_EVENTS=256*1024
 SEALED="273f07ff5453011e6d233c03091367b516a4a98a4f7a7e3a41d8394f12d1ec0b"
@@ -25,8 +25,15 @@ def load_inventory(raw,profile,count=141,seal=SEALED):
         for child in s.get("suites",[]):walk(child,parents+[s["title"]])
     for s in d["suites"]:walk(s,[])
     canonical="\n".join(sorted(json.dumps(k,ensure_ascii=False,separators=(",",":")) for k in keys))+"\n"
-    if len(rows)!=count or hashlib.sha256(canonical.encode()).hexdigest()!=seal:
-        raise ValueError("unexpected inventory identities")
+    if count is not None:
+        if len(rows)!=count or hashlib.sha256(canonical.encode()).hexdigest()!=seal:
+            raise ValueError("unexpected inventory identities")
+    else:
+        protected = {("host-period-editor.spec.cjs",f"workspace disclosure/editor geometry {w}/{l}")
+                     for w in (320,390,1280) for l in ("en","ru")}
+        actual = {(file.rsplit("/",1)[-1],titles[-1]) for file,titles in keys}
+        if not protected <= actual or not 1<=len(rows)<=1000:
+            raise ValueError("required Host tests missing or unreasonable inventory")
     if sum(expected=="skipped" for _,expected in rows.values())!=(16 if profile=="mobile-emulation" else 0):
         raise ValueError("unexpected expected-skip set")
     return rows
@@ -102,16 +109,19 @@ def main():
     p.add_argument("stage",choices=["inventory","result"]);p.add_argument("profile",choices=PROFILES)
     p.add_argument("inventory",type=pathlib.Path);p.add_argument("events",type=pathlib.Path,nargs="?");p.add_argument("rc",type=int,nargs="?")
     a=p.parse_args()
+    mode=os.environ.get("CI_SCOPE","strict")
+    if mode not in ("strict","ordinary"): p.error("unknown CI scope")
+    count=141 if mode=="strict" else None
     if a.stage=="inventory":
-        rows=load_inventory(read_bounded(a.inventory,MAX_LIST),a.profile)
-        print(f"{a.profile}: {len(rows)} exact identities listed");return 0
+        rows=load_inventory(read_bounded(a.inventory,MAX_LIST),a.profile,count=count)
+        print(f"{a.profile}: {len(rows)} verified identities listed");return 0
     if a.events is None or a.rc is None: p.error("result requires events and process exit")
     try:
         size=a.events.stat().st_size
         raw=read_bounded(a.events,MAX_EVENTS) if size<=MAX_EVENTS else b""
         size=max(size,len(raw))
     except FileNotFoundError:raw=b"";size=0
-    try: rows=load_inventory(read_bounded(a.inventory,MAX_LIST),a.profile)
+    try: rows=load_inventory(read_bounded(a.inventory,MAX_LIST),a.profile,count=count)
     except (OSError,ValueError,KeyError,TypeError,IndexError,AttributeError):
         print(json.dumps(observed_without_inventory(raw,size,a.rc,a.profile)))
         return 2

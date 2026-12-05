@@ -3,13 +3,7 @@ name: Frontend CI
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - 'docs/**'
-      - '**/*.md'
   pull_request:
-    paths-ignore:
-      - 'docs/**'
-      - '**/*.md'
   workflow_dispatch:
 
 permissions:
@@ -20,86 +14,159 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
+  select-route:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      route: ${{ steps.model.outputs.route }}
+      tree: ${{ steps.tree.outputs.tree }}
+    steps:
+      - name: Determine whether to qualify the transition or current tree
+        id: model
+        env:
+          SHA: ${{ github.sha }}
+          BEFORE: ${{ github.event.before }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          case "$GITHUB_EVENT_NAME:$NUMBER" in
+            pull_request:13)
+              test "$BASE" = mark/kan175-fe-prerequisite-fde80857
+              test "$BASE_SHA" = 5ae95d7cdadd92cc7cb47986e020718246884204
+              test "$HEAD_REPO" = lelik112/parrot669-frontend
+              route=strict ;;
+            pull_request:12)
+              test "$BASE" = main
+              test "$BASE_SHA" = 69dc7d02dad8ceac60b4cc2df50235d522e627f8
+              test "$HEAD_REPO" = lelik112/parrot669-frontend
+              route=strict ;;
+            push:)
+              test "$GITHUB_REF" = refs/heads/main
+              [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]]
+              if [[ "$BEFORE" == 69dc7d02dad8ceac60b4cc2df50235d522e627f8 ]]; then route=strict; else route=ordinary; fi ;;
+            workflow_dispatch:)
+              test "$GITHUB_REF" = refs/heads/main
+              route=ordinary ;;
+            pull_request:*)
+              [[ "$NUMBER" =~ ^[0-9]+$ ]]
+              route=ordinary ;;
+            *) exit 1 ;;
+          esac
+          if [[ "$route" == strict ]]; then test "$GITHUB_RUN_ATTEMPT" = 1; fi
+          printf 'route=%s\n' "$route" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: candidate
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: steps.model.outputs.route == 'strict'
+        with:
+          ref: 543ee6a721e800f973db91fcc03da4a2d79a54e7
+          persist-credentials: false
+          path: qualified
+      - name: Verify the tested merge tree; strict allows only guard-file deltas
+        id: tree
+        env:
+          ROUTE: ${{ steps.model.outputs.route }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git -C candidate rev-parse HEAD)" = "$SHA"
+          if [[ "$ROUTE" == strict ]]; then
+            test "$(git -C qualified rev-parse HEAD)" = 543ee6a721e800f973db91fcc03da4a2d79a54e7
+            python3 - <<'PYTHON'
+          import subprocess
+          allowed = {b'.github/workflows/ci.yml', b'.github/ci/pr13/pr13-result-r2.py'}
+          def inventory(path):
+              raw = subprocess.check_output(['git', '-C', path, 'ls-tree', '-r', '-z', 'HEAD'])
+              result, controls = {}, set()
+              for row in raw.rstrip(b'\0').split(b'\0'):
+                  meta, name = row.split(b'\t', 1)
+                  if name in allowed:
+                      if not meta.startswith(b'100644 blob '): raise SystemExit('non-regular control file')
+                      controls.add(name)
+                  else:
+                      result[name] = meta
+              if controls != allowed: raise SystemExit('missing control file')
+              return result
+          if inventory('qualified') != inventory('candidate'):
+              raise SystemExit('unqualified transition tree')
+          PYTHON
+          fi
+          tree="$(git -C candidate rev-parse 'HEAD^{tree}')"
+          [[ "$tree" =~ ^[0-9a-f]{40}$ ]]
+          printf 'tree=%s\n' "$tree" >> "$GITHUB_OUTPUT"
+          printf 'Qualified CI candidate identity: %s %s %s\n' "$ROUTE" "$SHA" "$tree"
+
   test:
-    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.number == 13) && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    needs: select-route
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - name: Verify test checkout
+        env:
+          SHA: ${{ github.sha }}
+          TREE: ${{ needs.select-route.outputs.tree }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$TREE"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: ${{ (github.event_name == 'pull_request' && github.event.pull_request.number == 13) && '22.23.5' || '22' }}
+          node-version: '22.23.5'
           cache: npm
-      - run: npm ci --ignore-scripts
+      - run: test "$(node -v)" = v22.23.5 && test "$(npm -v)" = 10.9.9
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm test
 
   browser-smoke:
-    if: ${{ !cancelled() }}
-    needs: [pr13-linux]
-    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.number == 13) && 'ubuntu-24.04' || 'ubuntu-latest' }}
-    timeout-minutes: 15
+    if: ${{ always() }}
+    needs: [select-route, test, browser-linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
     steps:
-      - name: Require strict PR13 browser matrix
-        if: github.event_name == 'pull_request' && github.event.pull_request.number == 13
+      - name: Require accepted checkout and both test suites
         env:
-          MATRIX_RESULT: ${{ needs.pr13-linux.result }}
-        run: test "$MATRIX_RESULT" = success
-      - uses: actions/checkout@v4
-        if: github.event_name != 'pull_request' || github.event.pull_request.number != 13
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        if: github.event_name != 'pull_request' || github.event.pull_request.number != 13
-        with:
-          node-version: '22'
-          cache: npm
-      - run: npm ci --ignore-scripts
-        if: github.event_name != 'pull_request' || github.event.pull_request.number != 13
-      - run: npx --no-install playwright install --with-deps chromium webkit
-        if: github.event_name != 'pull_request' || github.event.pull_request.number != 13
-      - run: npm run test:e2e
-        if: github.event_name != 'pull_request' || github.event.pull_request.number != 13
-      - name: Bound evidence size
-        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.number != 13)
+          ROUTE: ${{ needs.select-route.outputs.route }}
+          TREE: ${{ needs.select-route.outputs.tree }}
+          SELECTOR: ${{ needs.select-route.result }}
+          NODE_RESULT: ${{ needs.test.result }}
+          MATRIX_RESULT: ${{ needs.browser-linux.result }}
         run: |
-          python3 - <<'PYTHON'
-          import os
-          from pathlib import Path
-          size=sum(p.stat().st_size for root in ('test-results',) for p in Path(root).rglob('*') if p.is_file())
-          allowed=size <= 64 * 1024 * 1024
-          with open(os.environ['GITHUB_ENV'],'a') as output:
-              output.write('HOME_EVIDENCE_ALLOWED='+str(allowed).lower()+'\n')
-          print('Evidence bytes:',size,'; limit:',64*1024*1024)
-          if not allowed: raise SystemExit('Evidence exceeds the bounded upload budget')
-          PYTHON
-      - uses: actions/upload-artifact@v4
-        if: always() && env.HOME_EVIDENCE_ALLOWED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.number != 13)
-        with:
-          name: home-qa-${{ github.run_id }}
-          path: test-results/
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 9
+          set -euo pipefail
+          [[ "$ROUTE" == strict || "$ROUTE" == ordinary ]]
+          [[ "$TREE" =~ ^[0-9a-f]{40}$ ]]
+          test "$SELECTOR" = success
+          test "$NODE_RESULT" = success
+          test "$MATRIX_RESULT" = success
 
-  pr13-linux:
-    if: github.event_name == 'pull_request' && github.event.pull_request.number == 13 && github.run_attempt == 1
+  browser-linux:
+    needs: select-route
     strategy:
       fail-fast: false
       matrix:
         profile: [chromium-desktop, webkit-desktop, mobile-emulation]
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     env:
       PROJECT: ${{ matrix.profile }}
+      CI_SCOPE: ${{ needs.select-route.outputs.route }}
+      TESTED_TREE: ${{ needs.select-route.outputs.tree }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
           fetch-depth: 1
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.sha }}
           path: candidate
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -113,19 +180,21 @@ jobs:
           test "$(git -C producer rev-parse HEAD)" = 5ae95d7cdadd92cc7cb47986e020718246884204
           printf '%s  %s\n' b55705c38f7bbe867a8bd8e174d37e93d3ec97eac7de659b6bf1ae4dc62d3cc4 candidate/.github/ci/pr13/pr12-host-reference.SHA256SUMS | sha256sum --strict -c -
           cd producer
-          test "$GITHUB_RUN_ATTEMPT" = 1
+          if [[ "$CI_SCOPE" == strict ]]; then test "$GITHUB_RUN_ATTEMPT" = 1; fi
           test ! -e tests/e2e/host-period-editor.spec.cjs-snapshots
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22.23.5'
       - run: test "$(node -v)" = v22.23.5 && test "$(npm -v)" = 10.9.9
-      - name: Verify the exact pull request source before installing
+      - name: Verify the exact candidate source before installing
         working-directory: candidate
         env:
-          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_HEAD: ${{ github.sha }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$TESTED_TREE"
+          printf '%s  %s\n' 0df00ea7044eee24f98aca93e436756846183b64ecfc51305da6dd01ad69ab09 tests/e2e/host-period-editor.spec.cjs | sha256sum --strict -c -
           test "$(git status --porcelain --untracked-files=no)" = ""
           npm ci --ignore-scripts --no-audit --no-fund
           test "$(node -p 'require("@playwright/test/package.json").version')" = 1.63.0
@@ -203,7 +272,7 @@ jobs:
           ' "$manifest" > "$retained"
           sha256sum --strict -c "$retained"
           printf '%s: %s retained reference hashes verified; Host 320/en Chromium is unqualified.\n' "$PROJECT" "$expected"
-      - name: Run all 141 cases with one explicit visual exception for Chromium
+      - name: Run the selected inventory with one explicit visual exception for Chromium
         working-directory: candidate
         env:
           CI: '1'
