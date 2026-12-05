@@ -165,14 +165,29 @@ jobs:
               done
             done
           done
-          npm run test:e2e -- "$spec" --grep "$needle" --workers=1 --retries=0 --reporter=list --trace off --update-snapshots=changed
+          if [[ "$PROJECT" == mobile-emulation ]]; then
+            snap=tests/e2e/host-period-editor.spec.cjs-snapshots
+            test ! -e "$snap"
+            test ! -L "$snap"
+            first='workspace disclosure/editor geometry 320/en$'
+            others='workspace disclosure/editor geometry (320/ru|(390|1280)/(en|ru))$'
+            mobile=(--project=mobile-emulation --workers=1 --retries=0 --reporter=list --trace off --update-snapshots=changed)
+            npm run test:e2e -- "$spec" --grep "$first" "${mobile[@]}"
+            test -f "$snap/host-s4-320-en-mobile-emulation-linux.png"
+            test "$(find "$snap" -mindepth 1 -maxdepth 1 | wc -l)" = 1
+            npm run test:e2e -- "$spec" --grep "$others" "${mobile[@]}"
+          else
+            npm run test:e2e -- "$spec" --grep "$needle" --workers=1 --retries=0 --reporter=list --trace off --update-snapshots=changed
+          fi
       - name: Verify only this profile’s retained reference hashes
         run: |
           set -euo pipefail
           manifest="$GITHUB_WORKSPACE/candidate/.github/ci/pr13/pr12-host-reference.SHA256SUMS"
           cd producer/tests/e2e/host-period-editor.spec.cjs-snapshots
-          test "$(find . -maxdepth 1 -type f -name '*.png' | wc -l)" = 18
-          test "$(find . -mindepth 1 -maxdepth 1 | wc -l)" = 18
+          generated=18
+          if [[ "$PROJECT" == mobile-emulation ]]; then generated=6; fi
+          test "$(find . -maxdepth 1 -type f -name '*.png' | wc -l)" = "$generated"
+          test "$(find . -mindepth 1 -maxdepth 1 | wc -l)" = "$generated"
           case "$PROJECT" in
             chromium-desktop) expected=5 ;;
             webkit-desktop|mobile-emulation) expected=6 ;;
