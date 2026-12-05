@@ -99,8 +99,10 @@ let confirmedExit = false;
 const returnKey = id => `parrot669-host-return:${id}`;
 const propertyNavigationParams = new URLSearchParams(window.location.search);
 const propertyNavigationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isHostResourceId = value => typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value)
+  && (value.length < 19 || value <= "9223372036854775807");
 let propertyNavigationId = propertyNavigationUuid.test(propertyNavigationParams.get("property") || "") ? propertyNavigationParams.get("property") : null;
-let propertyConversationId = propertyNavigationId && propertyNavigationUuid.test(propertyNavigationParams.get("conversation") || "") ? propertyNavigationParams.get("conversation") : null;
+let propertyConversationId = propertyNavigationId && isHostResourceId(propertyNavigationParams.get("conversation")) ? propertyNavigationParams.get("conversation") : null;
 let propertyNavigationPending = Boolean(propertyNavigationId);
 const navCopy = {
   en:{navProperties:"My properties",navTools:"Host tools",discardChanges:"Discard unsaved changes and leave this page?"},
@@ -745,11 +747,12 @@ async function api(path, options = {}){
       || method === "PUT" && /^\/properties\/[^/]+\/public-links$/.test(path)
       || method === "POST" && /^\/calendars\/[^/]+\/(sync|activate)$/.test(path);
     epoch = hostCore.session.epoch;
+    const calendarPathId = path.match(/^\/calendars\/([^/]+)(?:\/|$)/)?.[1];
     resource = state.properties.find(property => path === `/properties/${property.id}` || path.startsWith(`/properties/${property.id}/`)
       || path === `/listings/${property.listing?.id}`
       || property.availability?.some(period => path === `/availability/${period.id}`)
       || property.unavailability?.some(period => path === `/unavailability/${period.id}`)
-      || property.calendars?.some(calendar => path.startsWith(`/calendars/${calendar.id}`)));
+      || calendarPathId && property.calendars?.some(calendar => calendar.id === calendarPathId));
     if (resource && method !== "GET") {
       const active=hostPropertyWrites.get(resource.id);
       if (active && active !== hostOperation) throw Object.assign(new Error(tr("loading")),{kind:"busy"});
@@ -763,12 +766,12 @@ async function api(path, options = {}){
     const period=resource?.availability?.find(value=>path===`/availability/${value.id}`)
       || resource?.unavailability?.find(value=>path===`/unavailability/${value.id}`);
     const listingId=resource && path===`/listings/${resource.listing?.id}` ? resource.listing.id : null;
-    const calendarId=resource?.calendars?.find(calendar=>path===`/calendars/${calendar.id}` || path.startsWith(`/calendars/${calendar.id}/`))?.id;
+    const calendar=resource?.calendars?.find(value=>value.id===calendarPathId);
     currentResource=()=>!resource || (epoch===hostCore.session.epoch && state.properties.includes(resource)
       && (method!=="GET" || resourceVersion===(hostResourceVersions.get(resource) || 0))
       && (!period || [...(resource.availability || []),...(resource.unavailability || [])].includes(period))
       && (!listingId || resource.listing?.id===listingId)
-      && (!calendarId || resource.calendars?.some(calendar=>calendar.id===calendarId)));
+      && (!calendar || resource.calendars?.includes(calendar)));
     const jsonSuccess=method==="POST" && /^\/properties\/[^/]+\/(availability|unavailability)$/.test(path) ? 201 : 200;
     const requestPath=path === "/dashboard" ? `${path}?language=${encodeURIComponent(lang)}` : path;
     const value = await hostCore.session.request(`/api/host${requestPath}`, {...options, authenticated:true,
@@ -928,16 +931,15 @@ function calendarSnapshot(value){
   if(!value || !Array.isArray(value.calendars)) return false;
   const ids = new Set();
   return value.calendars.every(calendar => {
-    if(!calendar || typeof calendar.id !== "string"
-      || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(calendar.id)
-      || ids.has(calendar.id.toLowerCase()) || typeof calendar.provider !== "string"
+    if(!isHostResourceId(calendar?.id)
+      || ids.has(calendar.id) || typeof calendar.provider !== "string"
       || typeof calendar.enabled !== "boolean" || !["Active","Frozen","Disabled"].includes(calendar.mode)
       || !Number.isSafeInteger(calendar.revision) || calendar.revision < 0
       || calendar.provider!=="Airbnb" || !["Pending","Connected","Error"].includes(calendar.status)
       || calendar.enabled!==(calendar.mode!=="Disabled")
       || calendar.reservationBlocks!=null && (!Array.isArray(calendar.reservationBlocks)
         || !calendar.reservationBlocks.every(block=>block && typeof block.from==="string" && typeof block.to==="string"))) return false;
-    ids.add(calendar.id.toLowerCase());
+    ids.add(calendar.id);
     return true;
   });
 }

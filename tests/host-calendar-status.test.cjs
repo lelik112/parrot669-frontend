@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path');
 const {JSDOM}=require('jsdom');
 const {installCore}=require('./helpers/core.cjs');
 const root=path.join(__dirname,'..');
-const propertyId='11111111-1111-4111-8111-111111111111',calendarId='22222222-2222-4222-8222-222222222222';
+const propertyId='11111111-1111-4111-8111-111111111111',calendarId='9007199254740993';
 const url='https://www.airbnb.com/calendar/ical/123.ics?s=SyntheticOnly123',publicUrl='https://www.airbnb.com/rooms/123';
 const sourcePath=`/properties/${propertyId}/public-links`,snapshotPath=`/properties/${propertyId}/calendars`;
 const view=(extra={})=>({id:calendarId,provider:'Airbnb',listingId:'123',publicUrl,enabled:true,mode:'Active',revision:7,status:'Connected',lastSuccessAt:null,lastSyncedAt:null,lastError:null,reservationBlocks:[],...extra});

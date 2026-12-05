@@ -3,7 +3,7 @@ const {installPublicFixture,installHostFixture}=require('./public-fixture.cjs');
 
 test('verification keeps inclusive UI nights across exclusive API submit and server reload',async({page})=>{
   await installHostFixture(page);
-  const propertyId='11111111-1111-4111-8111-111111111111',id='22222222-2222-4222-8222-222222222222';
+  const propertyId='11111111-1111-4111-8111-111111111111',id='9007199254740993';
   const required={status:'Required',attemptsCount:0,maxAttempts:3,canStart:true,canCheck:false,
     minSelectableDate:'2030-09-23',maxSelectableDate:'2031-03-23'};
   let state=required;const commands=[];
@@ -20,7 +20,7 @@ test('verification keeps inclusive UI nights across exclusive API submit and ser
     const path=new URL(route.request().url()).pathname;
     if(path.endsWith('/start')){
       const body=route.request().postDataJSON();commands.push(body);
-      state={...required,status:'Pending',attemptId:id,attemptsCount:1,baselineReady:true,
+      state={...required,status:'Pending',attemptId:'22222222-2222-4222-8222-222222222222',attemptsCount:1,baselineReady:true,
         canStart:false,canCheck:true,canCancel:true,selectedFrom:body.from,selectedTo:body.to,expectedAction:'Close'};
     }else if(path.endsWith('/cancel'))state={...state,status:'Cancelled',canStart:true,canCheck:false,canCancel:false};
     return route.fulfill({json:state});
@@ -52,7 +52,7 @@ test('verification keeps inclusive UI nights across exclusive API submit and ser
 
 test('Host previews token-free source, keeps damaged save unknown, then resolves with GET only',async({page})=>{
   await installHostFixture(page);await page.emulateMedia({reducedMotion:'reduce'});
-  const propertyId='11111111-1111-4111-8111-111111111111',id='22222222-2222-4222-8222-222222222222';
+  const propertyId='11111111-1111-4111-8111-111111111111',id='9007199254740993';
   const icalUrl='https://www.airbnb.com/calendar/ical/123.ics?s=SyntheticOnly123';const commands=[];let exists=false;
   await page.route(url=>url.pathname==='/api/host/dashboard',route=>route.fulfill({json:{properties:[{id:propertyId,title:'Synthetic source',city:'Barcelona',bedrooms:1,sleeps:2,availability:[],unavailability:[],listings:[]}]}}));
   await page.route(`**/api/host/properties/${propertyId}/calendars`,route=>route.fulfill({json:{calendars:exists?[{id,provider:'Airbnb',listingId:'123',publicUrl:'https://www.airbnb.com/rooms/123',enabled:true,mode:'Active',revision:7,status:'Connected',lastSyncedAt:null,lastSuccessAt:null,lastError:null,reservationBlocks:[]}]:[]}}));
@@ -75,7 +75,7 @@ test('Host previews token-free source, keeps damaged save unknown, then resolves
 
 test('Host calendar uses snapshot revisions for sync, disable, activate and delete; stale is not retried',async({page})=>{
   await installHostFixture(page);
-  const propertyId='11111111-1111-4111-8111-111111111111',id='22222222-2222-4222-8222-222222222222';
+  const propertyId='11111111-1111-4111-8111-111111111111',id='9007199254740993';
   let revision=7,mode='Active',removed=false,refuse=false,dashboards=0;
   const commands=[];
   await page.route(url=>url.pathname==='/api/host/dashboard',route=>{

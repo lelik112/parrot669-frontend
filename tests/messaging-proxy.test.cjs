@@ -1,11 +1,12 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../src/index.js'),'utf8').replace('export default {','globalThis.worker = {');
 const id='11111111-1111-4111-8111-111111111111';
+const conversation='9007199254740993';
 const env={PUBLIC_ORIGIN:'https://parrot669.com',API_ORIGIN:'https://api.example.test'};
 for(const [method,route] of [['GET',`/contact-options/${id}`],['GET','/notification-settings'],['PUT','/notification-settings'],['GET','/unread'],
   ['GET','/conversations?limit=20&cursor=opaque%2Bcursor'],['POST','/conversations'],['GET',`/conversations/for-property/${id}`],
-  ['GET',`/conversations/${id}`],['GET',`/conversations/${id}/messages?afterSequence=20`],['POST',`/conversations/${id}/messages`],
-  ['PUT',`/conversations/${id}/read`],['PUT',`/conversations/${id}/block`]]) {
+  ['GET',`/conversations/${conversation}`],['GET',`/conversations/${conversation}/messages?afterSequence=20`],['POST',`/conversations/${conversation}/messages`],
+  ['PUT',`/conversations/${conversation}/read`],['PUT',`/conversations/${conversation}/block`]]) {
   test(`messaging proxy preserves ${method} ${route}, session cookie and API errors`,async()=>{
     let forwarded;
     const sandbox={URL,Headers,Response,console,fetch:async(url,init)=>{
@@ -28,7 +29,7 @@ test('messaging rejects cross-origin mutations and routes outside its allowlist 
   vm.createContext(sandbox);vm.runInContext(source,sandbox);
   for(const [route,method,origin,status] of [['/notification-settings','PUT','https://evil.test',403],['/notification-settings','DELETE','https://parrot669.com',404],
     ['/settings','GET','https://parrot669.com',404],['/settings','PUT','https://parrot669.com',404],
-    ['/admin','GET','https://parrot669.com',404],[`/conversations/${id}/block`,'POST','https://parrot669.com',404]]) {
+    ['/admin','GET','https://parrot669.com',404],[`/conversations/${conversation}/block`,'POST','https://parrot669.com',404]]) {
     const result=await sandbox.worker.fetch(new Request('https://parrot669.com/api/messaging'+route,{method,headers:{Origin:origin}}),env);
     assert.equal(result.status,status);
   }

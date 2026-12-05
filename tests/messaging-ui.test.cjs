@@ -4,16 +4,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {JSDOM} = require('jsdom');
 const file = name => fs.readFileSync(path.join(__dirname,'../public',name),'utf8');
-const ids = ['11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',
-  '33333333-3333-4333-8333-333333333333','44444444-4444-4444-8444-444444444444'];
-const [property, conversation, otherConversation] = ids;
+const property = '11111111-1111-4111-8111-111111111111';
+const [conversation, otherConversation] = ['9007199254740992','9007199254740993'];
 const profile = 'P669-BBBB-BBBB-BBBB-BBBB';
 const user = {accountId:'guest-account',username:'guest',parrotId:profile};
 const detail = (id=conversation, extra={}) => ({id,propertyId:property,propertyTitle:id===conversation?'Apartment':'Room',
   hostProfileId:'P669-AAAA-AAAA-AAAA-AAAA',guestProfileId:profile,
   otherDisplayName:'Host',lastSequence:1,readThroughSequence:0,unreadCount:1,lastMessagePreview:'Hello',
   updatedAt:'2026-09-23T10:00:00Z',canReply:true,blockedByMe:false,blockedByOther:false,...extra});
-const message = (sequence=1, extra={}) => ({id:`55555555-5555-4555-8555-${String(sequence).padStart(12,'0')}`,sequence,
+const message = (sequence=1, extra={}) => ({id:String(9007199254740991n+BigInt(sequence)),sequence,
   senderProfileId:'P669-AAAA-AAAA-AAAA-AAAA',clientMessageId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   body:`Message ${sequence}`,from:null,to:null,createdAt:'2026-09-23T10:00:00Z',...extra});
 const flush = async () => { for(let i=0;i<8;i++) await new Promise(resolve=>setImmediate(resolve)); };
@@ -22,7 +21,7 @@ const response = (data,status=200) => new Response(JSON.stringify(data),{status}
 
 // Actual producer variants, not a truthy acknowledgement stub.
 const sendAck = (payload,firstSend=false,sequence=1) => {
-  const value={id:`55555555-5555-4555-8555-${String(sequence).padStart(12,'0')}`,sequence,
+  const value={id:String(9007199254740991n+BigInt(sequence)),sequence,
     senderProfileId:profile,clientMessageId:payload.clientMessageId,body:payload.body,
     from:payload.from??null,to:payload.to??null,createdAt:'2026-10-18T12:00:00.123456Z'};
   return firstSend?{conversationId:conversation,message:value}:value;
@@ -112,7 +111,7 @@ test('PM138 R2-D: shared browser fixture emits producer ACK variants and idempot
     const reply=await call(`/api/messaging/conversations/${fixture.ids.conversation}/messages`,replyPayload);
     for(const value of [start.json.message,reply.json]) {
       assert.deepEqual(Object.keys(value).sort(),['body','clientMessageId','createdAt','from','id','senderProfileId','sequence','to']);
-      assert.match(value.id,/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i);
+      assert.match(value.id,/^[1-9][0-9]{0,18}$/);
       assert.notEqual(value.id,value.clientMessageId);assert.equal(value.senderProfileId,fixture.ids.profileA);
     }
     assert.equal(reply.json.clientMessageId,replyPayload.clientMessageId);

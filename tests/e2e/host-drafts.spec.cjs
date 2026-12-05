@@ -7,7 +7,7 @@ test('Host retains B/profile drafts and physical focus/caret through save A, fai
   // Exercise native focus/caret behavior without smooth-scroll target movement.
   await page.emulateMedia({reducedMotion:'reduce'});
   const a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222';
-  const calendar='33333333-3333-4333-8333-333333333333';
+  const calendar='9007199254740993';
   let failRefresh=false,puts=0,dashboards=0,verifications=0;
   const properties=[a,b].map((id,index)=>({id,title:index?'B':'A',city:'Barcelona',cityNative:null,country:'Spain',countryCode:'ES',
     accommodationType:'entire_place',bedrooms:2,sleeps:4,minStayDays:1,cleaningFeeCents:null,createdAt:'2026-10-01T00:00:00Z',address:null,
@@ -70,7 +70,7 @@ test('Host retains verification through Disable/Enable and binds replacement cal
   // Test state transitions with native clicks, without smooth-scroll target movement.
   await page.emulateMedia({reducedMotion:'reduce'});
   const propertyId='11111111-1111-4111-8111-111111111111';
-  const a='33333333-3333-4333-8333-333333333333',b='44444444-4444-4444-8444-444444444444';
+  const a='9007199254740993',b='9007199254740994';
   let id=a,revision=1,enabled=true,removed=false;
   const commands=[],verificationGets=[];
   await page.route(/\/api\/host\/dashboard(?:\?language=(?:en|es|ca|ru))?$/,route=>route.fulfill({json:{properties:[{

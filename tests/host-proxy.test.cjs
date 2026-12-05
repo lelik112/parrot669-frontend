@@ -6,6 +6,7 @@ const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname,'../src/index.js'),'utf8')
   .replace('export default {','globalThis.worker = {');
 const id='11111111-1111-4111-8111-111111111111';
+const calendarId='9007199254740993', unavailabilityId='9007199254741011';
 const baseEnv={PUBLIC_ORIGIN:'https://parrot669.com',API_ORIGIN:'https://api.example.test'};
 const qaEnv={...baseEnv,QA_HOSTNAMES:'preview.example.test',
   QA_WORKER_SECRET:'test-worker-secret-with-at-least-thirty-two-characters'};
@@ -79,14 +80,14 @@ test('address autocomplete proxy preserves encoded query, session and provider e
 
 for (const [method,route,status] of [
   ['GET','/geocode/countries',200],
-  ['GET',`/calendars/${id}/verification`,200],
-  ['POST',`/calendars/${id}/verification/start`,429],
-  ['POST',`/calendars/${id}/verification/check`,409],
-  ['POST',`/calendars/${id}/verification/cancel`,200],
+  ['GET',`/calendars/${calendarId}/verification`,200],
+  ['POST',`/calendars/${calendarId}/verification/start`,429],
+  ['POST',`/calendars/${calendarId}/verification/check`,409],
+  ['POST',`/calendars/${calendarId}/verification/cancel`,200],
   ['GET',`/properties/${id}/unavailability`,200],
   ['POST',`/properties/${id}/unavailability`,409],
-  ['PUT',`/unavailability/${id}`,400],
-  ['DELETE',`/unavailability/${id}`,204]
+  ['PUT',`/unavailability/${unavailabilityId}`,400],
+  ['DELETE',`/unavailability/${unavailabilityId}`,204]
 ]) {
   test(`manual blocks proxy forwards ${method} and HTTP ${status}`, async () => {
     let forwarded;
@@ -123,7 +124,7 @@ for(const action of ['request','confirm'])test(`password recovery ${action} keep
 
 for (const [method,route,status] of [
   ['GET',`/properties/${id}/calendars`,200],
-  ['POST',`/calendars/${id}/activate`,204]
+  ['POST',`/calendars/${calendarId}/activate`,204]
 ]) test(`calendar transport forwards only the existing ${method} ${route} operation`,async()=>{
   const calls=[];
   const sandbox={URL,URLSearchParams,Headers,Response,console,fetch:async(url,init)=>{
@@ -157,11 +158,11 @@ test('calendar transport retains exact methods, paths, origin and QA denials',as
   vm.createContext(sandbox);vm.runInContext(source,sandbox);
   for(const [method,route] of [
     ['PUT',`/properties/${id}/calendars`],['DELETE',`/properties/${id}/calendars`],
-    ['GET',`/calendars/${id}/activate`],['PUT',`/calendars/${id}/activate`],
-    ['DELETE',`/calendars/${id}/activate`],['POST',`/calendars/${id}/activate/extra`],
+    ['GET',`/calendars/${calendarId}/activate`],['PUT',`/calendars/${calendarId}/activate`],
+    ['DELETE',`/calendars/${calendarId}/activate`],['POST',`/calendars/${calendarId}/activate/extra`],
     ['GET',`/properties/${id}/calendars/extra`],['POST','/calendars/not-an-id/activate']
   ]) assert.equal((await sandbox.worker.fetch(new Request('https://parrot669.com/api/host'+route,{method}),qaEnv)).status,404);
-  const path=`/api/host/calendars/${id}/activate`;
+  const path=`/api/host/calendars/${calendarId}/activate`;
   assert.equal((await sandbox.worker.fetch(new Request('https://parrot669.com'+path,{method:'POST',headers:{Origin:'https://evil.test'}}),qaEnv)).status,403);
   assert.equal((await sandbox.worker.fetch(new Request('https://evil.test'+path,{method:'POST'}),qaEnv)).status,403);
   assert.equal((await sandbox.worker.fetch(new Request('https://preview.example.test'+path,{method:'POST'}),{...qaEnv,QA_WORKER_SECRET:''})).status,503);
@@ -237,7 +238,7 @@ test(`calendar proxy preserves upstream ${status} ${code} without retry`,async()
     return new Response(JSON.stringify({code,error:'synthetic refusal'}),{status});
   }};
   vm.createContext(sandbox);vm.runInContext(source,sandbox);
-  const response=await sandbox.worker.fetch(new Request(`https://parrot669.com/api/host/calendars/${id}/activate`,{method:'POST',body:'{"expectedRevision":7}'}),baseEnv);
+  const response=await sandbox.worker.fetch(new Request(`https://parrot669.com/api/host/calendars/${calendarId}/activate`,{method:'POST',body:'{"expectedRevision":7}'}),baseEnv);
   assert.equal(response.status,status);assert.equal((await response.json()).code,code);assert.equal(calls,1);
 });
 
