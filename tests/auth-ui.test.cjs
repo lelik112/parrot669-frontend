@@ -269,7 +269,7 @@ test('PM138 R3: Host permits only producer-derived empty operations',async()=>{
 });
 
 const calendarProperty='11111111-1111-4111-8111-111111111111';
-const calendarId='22222222-2222-4222-8222-222222222222';
+const calendarId='9007199254740993';
 const calendarView=(extra={})=>({id:calendarId,provider:'Airbnb',listingId:'123',publicUrl:'https://www.airbnb.com/rooms/123',
   enabled:true,mode:'Active',revision:7,status:'Connected',lastSyncedAt:null,lastSuccessAt:null,lastError:null,reservationBlocks:[],...extra});
 function calendarSetup({snapshot={body:{calendars:[calendarView()]}},command={status:204},dashboard}={}){
@@ -449,7 +449,7 @@ test('Host logout still clears the account-bound profile-return context after wr
   const app=setup({
     '/auth/me':{body:{accountId:'owner-1',email:'private@example.test',username:'owner',parrotId:'P669-AAAA-AAAA-AAAA-AAAA',displayName:'Owner'}},
     '/dashboard':{body:{profile:{id:'P669-AAAA-AAAA-AAAA-AAAA',displayName:'Owner'},properties:[]}}
-  },'',{sessionData:{[key]:JSON.stringify({accountId:'owner-1',conversationId:'22222222-2222-4222-8222-222222222222',savedAt:Date.now()})}});
+  },'',{sessionData:{[key]:JSON.stringify({accountId:'owner-1',conversationId:'9007199254741001',savedAt:Date.now()})}});
   await settle();assert.notEqual(app.run(`sessionStorage.getItem('${key}')`),null);
   await app.nodes.get('reset-host').emit('click');
   assert.equal(app.run(`sessionStorage.getItem('${key}')`),null);
@@ -1401,7 +1401,7 @@ test('return from Messages retries the saved position after late host layout gro
 test('Messages property deep link opens only the owned card and returns to its conversation',async()=>{
   const first='11111111-1111-4111-8111-111111111111';
   const second='22222222-2222-4222-8222-222222222222';
-  const conversation='33333333-3333-4333-8333-333333333333';
+  const conversation='9007199254741001';
   const routes={'/auth/me':{body:{accountId:'owner-a',email:'owner@example.test',parrotId:'P669-AAAA-AAAA-AAAA-AAAA',displayName:'Owner'}},
     '/dashboard':{body:{properties:[privateProperty(first,'First home'),
       {...privateProperty(second,'Second home'),bedrooms:2,sleeps:3}]}}};

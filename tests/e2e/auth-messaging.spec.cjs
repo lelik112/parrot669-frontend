@@ -15,7 +15,10 @@ test('invalid structured first-send/reply ACK retains text and same-key manual r
   const attempts={start:[],reply:[]};
   const fixture=createAuthMessagingFixture({acknowledge:(value,{firstSend,input})=>{
     const calls=firstSend?attempts.start:attempts.reply;calls.push({...input});
-    if(calls.length===1)return firstSend?{conversationId:'not-a-uuid',message:value.message}:{...value,id:123};
+    if(calls.length===1){
+      const field=firstSend?'conversationId':'id';
+      return JSON.stringify({...value,[field]:'__RAW_ID__'}).replace('"__RAW_ID__"','9007199254740993');
+    }
     return value;
   }});
   try {

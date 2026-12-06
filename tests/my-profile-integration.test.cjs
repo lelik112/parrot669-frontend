@@ -70,7 +70,7 @@ test('one writer remains; Host is a private read-only account summary and the or
 });
 
 test('conversation return keeps exact account, TTL and conversation grammar; profile identifiers are never parsed',()=>{
-  const value={accountId:'opaque-owner',conversationId:'22222222-2222-4222-8222-222222222222',savedAt:100000000};
+  const value={accountId:'opaque-owner',conversationId:'9007199254741001',savedAt:100000000};
   const context=(overrides={})=>profileReturnContext({accountId:value.accountId,search:'?fromMessages=1',hash:'#host-profile',now:value.savedAt+1,storage:{getItem:()=>JSON.stringify(value)},...overrides});
   assert.deepEqual(context(),value);assert.equal(context({accountId:'another-owner'}),null);assert.equal(context({accountId:null}),null);
   assert.equal(context({now:value.savedAt+86400001}),null);assert.equal(context({search:''}),null);assert.equal(context({hash:'#other'}),null);
@@ -118,7 +118,7 @@ test('actual DOM requires clean saved review, explicit Publish and independent d
 });
 
 test('actual DOM return link and all private drafts are fenced across account change and stale ACK',async t=>{
-  const conversation='22222222-2222-4222-8222-222222222222';
+  const conversation='9007199254741001';
   const h=await harness(t,{url:'/my-profile.html?fromMessages=1#host-profile',sessionData:{'parrot669-profile-return':JSON.stringify({accountId:'owner-a',conversationId:conversation,savedAt:Date.now()})}});
   assert.equal(h.$('editor-return').hidden,false);assert.equal(h.$('editor-return').getAttribute('href'),`/messages.html?conversation=${conversation}`);
   const pending=deferred();h.intercept(c=>c.method==='PATCH'?pending.promise:undefined);
