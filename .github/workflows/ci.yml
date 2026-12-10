@@ -335,7 +335,25 @@ jobs:
           python3 "$root/pr13-result-r2.py" inventory "$PROJECT" "$scratch/list.json"
           export PARROT_TEST_EVENTS="$scratch/events.ndjson"
           rc=0
-          timeout 19m "$PW" test "${common[@]}" --reporter="$root/pr13-events.cjs" >/dev/null 2>/dev/null || rc=$?
+          reporter="$root/pr13-events.cjs"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_REF" == refs/pull/12/merge ]]; then
+          export PARROT_BASE_REPORTER="$root/pr13-events.cjs"
+          test "$(git hash-object "$PARROT_BASE_REPORTER")" = c1360a3d4dae708f6948c93dc1dacba7b9014c8d
+          cat >"$scratch/reporter.cjs" <<'PARROT_REPORTER'
+          module.exports = class TemporaryDiagnosticReporter extends require(process.env.PARROT_BASE_REPORTER) {
+            onTestEnd(test, result) {
+              super.onTestEnd(test, result);
+              if (!["failed","timedOut"].includes(result.status)) return;
+              const file = test.location?.file;
+              const lines = [...new Set((result.errors ?? []).slice(0,8).map(x=>x?.location).filter(x=>file && x?.file===file && Number.isSafeInteger(x.line) && x.line>0 && x.line<=100000).map(x=>x.line))];
+              this.add(["failure-location",test.id,lines.length===1 ? lines[0] : null]);
+            }
+          };
+          PARROT_REPORTER
+          node --check "$scratch/reporter.cjs"
+          reporter="$scratch/reporter.cjs"
+          fi
+          timeout 19m "$PW" test "${common[@]}" --reporter="$reporter" >/dev/null 2>/dev/null || rc=$?
           bytes=0
           if [[ -f "$PARROT_TEST_EVENTS" ]]; then bytes="$(wc -c <"$PARROT_TEST_EVENTS")"; fi
           printf 'Playwright exit=%s; event report bytes=%s\n' "$rc" "$bytes"

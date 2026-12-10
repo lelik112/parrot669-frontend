@@ -39,7 +39,7 @@ def load_inventory(raw,profile,count=141,seal=SEALED):
     return rows
 
 def summarize(rows,raw,size,rc,profile):
-    faults=set(); counts=collections.Counter(); seen=set(); unexpected=[]
+    faults=set(); counts=collections.Counter(); seen=set(); unexpected=[]; failure_locations={}; failed_ids=set()
     begun=False; ended=False; final=None
     if not size: faults.add("report_empty")
     elif size>MAX_EVENTS: faults.add("report_oversized")
@@ -64,15 +64,21 @@ def summarize(rows,raw,size,rc,profile):
                 if not begun or not isinstance(id,str) or id not in rows or id in seen or status not in OUTCOMES or type(retry) is not int or retry!=0:
                     faults.add("invalid_or_duplicate_test");continue
                 seen.add(id);counts[status]+=1
+                if status in ('failed','timedOut'): failed_ids.add(id)
                 k,expected=rows[id]
                 if status!=expected: unexpected.append([k,status,expected])
+            elif len(e)==3 and e[0]=="failure-location":
+                _,id,number=e
+                if not isinstance(id,str) or id not in failed_ids or id in failure_locations or (number is not None and (type(number) is not int or not 1<=number<=100000)):
+                    faults.add("invalid_failure_location")
+                else: failure_locations[id]=number
             elif e==["error"]:faults.add("runner_error")
             elif len(e)==2 and e[0]=="end" and e[1] in FINAL:ended=True;final=e[1]
             else:faults.add("invalid_record")
     missing=len(rows)-len(seen)
     for condition,kind in [(not begun,"no_begin"),(not ended,"no_end"),(final!="passed","runner_not_passed"),(rc!=0,"nonzero_process_exit"),(bool(missing),"missing_tests"),(bool(unexpected),"unexpected_outcomes")]:
         if condition:faults.add(kind)
-    return dict(profile=profile,rc=rc,bytes=size,listed=len(rows),reported=len(seen),counts=counts,missing=missing,unexpected_count=len(unexpected),unexpected=unexpected[:20],final=final,faults=sorted(faults),ok=not faults)
+    return dict(profile=profile,rc=rc,bytes=size,listed=len(rows),reported=len(seen),counts=counts,missing=missing,unexpected_count=len(unexpected),unexpected=unexpected[:20],failure_locations=[[rows[i][0],n] for i,n in list(failure_locations.items())[:20]],final=final,faults=sorted(faults),ok=not faults)
 
 def observed_without_inventory(raw,size,rc,profile):
     counts=collections.Counter(); seen=set(); begin_count=0; ends=[]; runner_errors=0; bad=0
