@@ -216,7 +216,7 @@ jobs:
         run: test "$(node -p 'require("@playwright/test/package.json").version')" = 1.63.0
       - working-directory: producer
         run: npx --no-install playwright install --with-deps chromium webkit
-      - name: List and run exactly the original 18 captures
+      - name: Generate only the six references for this browser profile
         working-directory: producer
         env:
           CI: '1'
@@ -224,14 +224,13 @@ jobs:
           set -euo pipefail
           spec=tests/e2e/host-period-editor.spec.cjs
           needle='workspace disclosure/editor geometry (320|390|1280)/(en|ru)$'
-          list="$(npm run test:e2e -- "$spec" --grep "$needle" --list --reporter=list)"
+          list="$(npm run test:e2e -- "$spec" --grep "$needle" --project="$PROJECT" --list --reporter=list)"
           printf '%s\n' "$list"
-          test "$(printf '%s\n' "$list" | grep -Ec "$needle")" = 18
-          for p in chromium-desktop webkit-desktop mobile-emulation; do
-            for w in 320 390 1280; do
-              for l in en ru; do
-                test "$(printf '%s\n' "$list" | grep -F "[$p]" | grep -Ec "workspace disclosure/editor geometry $w/$l$")" = 1
-              done
+          test "$(printf '%s\n' "$list" | grep -Ec "$needle")" = 6
+          case "$PROJECT" in chromium-desktop|webkit-desktop|mobile-emulation) ;; *) exit 1 ;; esac
+          for w in 320 390 1280; do
+            for l in en ru; do
+              test "$(printf '%s\n' "$list" | grep -F "[$PROJECT]" | grep -Ec "workspace disclosure/editor geometry $w/$l$")" = 1
             done
           done
           if [[ "$PROJECT" == mobile-emulation ]]; then
@@ -246,15 +245,14 @@ jobs:
             test "$(find "$snap" -mindepth 1 -maxdepth 1 | wc -l)" = 1
             npm run test:e2e -- "$spec" --grep "$others" "${mobile[@]}"
           else
-            npm run test:e2e -- "$spec" --grep "$needle" --workers=1 --retries=0 --reporter=list --trace off --update-snapshots=changed
+            npm run test:e2e -- "$spec" --grep "$needle" --project="$PROJECT" --workers=1 --retries=0 --reporter=list --trace off --update-snapshots=changed
           fi
       - name: Verify only this profile’s retained reference hashes
         run: |
           set -euo pipefail
           manifest="$GITHUB_WORKSPACE/candidate/.github/ci/pr13/pr12-host-reference.SHA256SUMS"
           cd producer/tests/e2e/host-period-editor.spec.cjs-snapshots
-          generated=18
-          if [[ "$PROJECT" == mobile-emulation ]]; then generated=6; fi
+          generated=6
           test "$(find . -maxdepth 1 -type f -name '*.png' | wc -l)" = "$generated"
           test "$(find . -mindepth 1 -maxdepth 1 | wc -l)" = "$generated"
           case "$PROJECT" in
